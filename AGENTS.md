@@ -101,25 +101,29 @@ node bin/cli.js list
 # 2. Commit the intended files by name on a branch, open a pull request, merge it into main
 #    (package.json must carry the new version)
 
-# 3. Switch Actions on
-gh api -X PUT repos/citedy/skills/actions/permissions -F enabled=true -f allowed_actions=all
+# 3. Switch Actions on, for actions made by GitHub only (needs repository admin)
+gh api -X PUT repos/citedy/skills/actions/permissions -F enabled=true -f allowed_actions=selected
+gh api -X PUT repos/citedy/skills/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false
 
 # 4. Publish from main and wait for the result
 gh workflow run publish-npm.yml -R citedy/skills --ref main
-gh run list -R citedy/skills --workflow publish-npm.yml --limit 1
+gh run list -R citedy/skills --workflow publish-npm.yml --limit 3 --json databaseId,headSha,status,createdAt
+#    take the run that started just now and whose headSha is the current main
 gh run watch -R citedy/skills <run-id> --exit-status
 
-# 5. Switch Actions off, also when the publish failed, and within one hour
+# 5. Switch Actions off as soon as the run ends, also when it failed or you were interrupted,
+#    and never later than one hour. If a run is still going by then, stop it first: gh run cancel <run-id>
 gh api -X PUT repos/citedy/skills/actions/permissions -F enabled=false
 gh api repos/citedy/skills/actions/permissions -q .enabled   # must print false
 
-# 6. Check the published version
+# 6. Compare the published version with package.json: both lines must be the same
 npm view @citedy/skills version
+node -p "require('./package.json').version"
 ```
 
 A push to `main` starts nothing while Actions are off, and switching them on later does not replay it: start the workflow by hand as in step 4. Do not run `npm publish` from a computer and do not create an npm token for it.
 
-`citedy/dsh-telegram-bot` follows the same rule. Its `publish.yml` starts on a `v*` tag, so switch Actions on first, push the tag, then switch them off.
+`citedy/dsh-telegram-bot` follows the same rule. Its `publish.yml` starts on a `v*` tag, so switch Actions on first, push the tag, wait for the run to end, then switch them off.
 
 ### Version bumping shortcut
 
