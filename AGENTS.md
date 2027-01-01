@@ -92,31 +92,34 @@ In `package.json`, bump the version:
 
 ## Publishing Workflow
 
-**Every change follows this exact sequence:**
+GitHub Actions are switched off in this repository (owner's decision, 2027-01-01). npm accepts this package only from the `publish-npm.yml` workflow (trusted publishing, no stored token), so a release switches Actions on for the time of the publish and off again. Release only when the owner asks for it.
 
 ```bash
 # 1. Verify everything works
-cd /Users/dmitrisergeev/Dev/citedy-skills
 node bin/cli.js list
 
-# 2. Commit and push to GitHub
-git add -A
-git commit -m "feat: add <skill-name> skill"
-git push origin main
+# 2. Commit the intended files by name on a branch, open a pull request, merge it into main
+#    (package.json must carry the new version)
 
-# 3. Publish to npm
-npm publish --access public
+# 3. Switch Actions on
+gh api -X PUT repos/citedy/skills/actions/permissions -F enabled=true -f allowed_actions=all
+
+# 4. Publish from main and wait for the result
+gh workflow run publish-npm.yml -R citedy/skills --ref main
+gh run list -R citedy/skills --workflow publish-npm.yml --limit 1
+gh run watch -R citedy/skills <run-id> --exit-status
+
+# 5. Switch Actions off, also when the publish failed, and within one hour
+gh api -X PUT repos/citedy/skills/actions/permissions -F enabled=false
+gh api repos/citedy/skills/actions/permissions -q .enabled   # must print false
+
+# 6. Check the published version
+npm view @citedy/skills version
 ```
 
-### First-time npm setup
+A push to `main` starts nothing while Actions are off, and switching them on later does not replay it: start the workflow by hand as in step 4. Do not run `npm publish` from a computer and do not create an npm token for it.
 
-```bash
-# Login to npm (one-time)
-npm login
-
-# Verify @citedy scope is available
-npm whoami
-```
+`citedy/dsh-telegram-bot` follows the same rule. Its `publish.yml` starts on a `v*` tag, so switch Actions on first, push the tag, then switch them off.
 
 ### Version bumping shortcut
 
